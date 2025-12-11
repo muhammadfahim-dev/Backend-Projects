@@ -1,22 +1,25 @@
 import mongoose from "mongoose";
-import { APIError } from "../utils/APIError.js";
+import { APIError } from "../utils/apiError.js";
 
 const errorHandler = (err, req, res, next) => {
   let error = err;
+
   if (!(error instanceof APIError)) {
     let statusCode =
-      error.statusCode ||( error instanceof mongoose.Error ? 400 : 500);
+      error.statusCode || (error instanceof mongoose.Error ? 400 : 500);
+
     let message = error.message || "something went wrong";
-    error = new APIError(statusCode, message, error?.errors || [], error.stack);
+
+    error = APIError(statusCode, message, error?.errors || [], error.stack);
   }
 
-  let response = {
+  let responseOjb = {
     ...error,
     message: error.message,
-    ...(process.env.NODE_ENV === "development" ? { stack: error.stack } : {}),
+    ...(process.env.NODE_ENV === "production" ? null : { stack: error.stack }),
   };
 
-  return res.status(error.statusCode || 500).json(response);
+  return res.status(error.statusCode || 500).json(responseOjb);
 };
 
 export { errorHandler };

@@ -1,35 +1,34 @@
 import jwt from "jsonwebtoken";
-import { APIError } from "../utils/APIError.js";
-import { asyncHandler } from "../utils/asyncHandler.js";
-import { User } from "../models/user.models.js";
+import { APIError } from "../utils/apiError.js";
+import { User } from "../models/user.model.js";
 
-const verifyJWT = asyncHandler(async (req, res, next) => {
-  const token = req.headers["authorization"]?.replace("Bearer ", "");
+const checkUserAuthorization = async (req, res, next) => {
+  const userAccessToken = req.headers["authorization"].replace("Bearer ", "");
 
-  if (!token) {
-    throw new APIError(401, "Unauthorized");
+  if (!userAccessToken) {
+    throw new APIError(400, "access token is required");
   }
 
-  try {
-    const decodedToken = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET);
+  const userPayload = jwt.verify(
+    userAccessToken,
+    process.env.ACCESS_TOKEN_SECRET
+  );
 
-    if (!decodedToken) {
-      throw new APIError(401, "invalid token");
-    }
-
-    const user = await User.findById(decodedToken._id).select(
-      "-password -refreshToken"
-    );
-
-    if (!user) {
-      throw new APIError(400, "User not found");
-    }
-
-    req.user = user;
-    next();
-  } catch (error) {
-    throw new APIError(401, error?.message || "unautorized token", error);
+  if (!userPayload) {
+    throw new APIError(400, "wrong access token ");
   }
-});
 
-export { verifyJWT };
+  const user = await User.findById(userPayload._id).select(
+    "-password -refreshToken"
+  );
+
+  if (!user) {
+    throw new APIError(404, "user not found ");
+  }
+
+  req.user = user;
+
+  next();
+};
+
+export { checkUserAuthorization };

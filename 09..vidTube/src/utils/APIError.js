@@ -7,8 +7,8 @@ class APIError extends Error {
   ) {
     super(message);
     this.statusCode = statusCode;
-    this.data = null;
     this.errors = errors;
+    this.data = null;
     this.success = false;
 
     if (stack) {

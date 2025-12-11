@@ -1,43 +1,42 @@
-import { APIResponse } from "../utils/APIresponse.js";
+import { APIError } from "../utils/apiError.js";
+import { APIResponse } from "../utils/apiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { APIError } from "../utils/APIError.js";
-import { Playlist } from "../models/playlist.models.js";
-import mongoose from "mongoose";
-import { Video } from "../models/video.models.js";
+import { Playlist } from "../models/playlist.model.js";
+import { Video } from "../models/video.model.js";
 
-const createPlaylist = asyncHandler(async (req, res) => {
+const createNewPlaylist = asyncHandler(async (req, res) => {
   const { name, description } = req.body;
 
-  if (!name) {
-    throw new APIError(400, "name is required");
+  if (!name || !description) {
+    throw new APIError(400, "name and description is required");
   }
 
   const playlist = await Playlist.create({
     name,
     description,
-    videos: [],
     owner: req.user._id,
+    videos: [],
   });
 
   if (!playlist) {
-    throw new APIError(500, "something went wrong while creating playlist");
+    throw new APIError(500, "someting went wrong while creating new playlis");
   }
 
   return res
-    .status(201)
-    .json(new APIResponse(201, playlist, "playlist created successfylly"));
+    .status(200)
+    .json(new APIResponse(200, playlist, "new playlist created successfully"));
 });
 
 const addVideoToPlaylist = asyncHandler(async (req, res) => {
   const { playlistId, videoId } = req.params;
 
-  if (!playlistId || !videoId) {
-    throw new APIError(400, "playlist id and video id is required");
+  if (!videoId) {
+    throw new APIError(400, "video is required");
   }
 
   const playlist = await Playlist.findById(playlistId);
 
-  if (!playlist) {
+  if (playlist) {
     throw new APIError(404, "playlist not found");
   }
 
@@ -48,24 +47,16 @@ const addVideoToPlaylist = asyncHandler(async (req, res) => {
   }
 
   if (playlist.videos.includes(videoId)) {
-    throw new APIError(400, "video already existed");
+    throw new APIError(400, "video already exist");
   }
 
-  //   if(!playlist.owner.toString() === req.user_id){
-  //     throw new APIError(400, "owner only add video to playlist")
-  //   }
-
   playlist.videos.push(videoId);
-  await playlist.save({ validateBeforeSave: false });
+  await playlist.save();
 
   return res
     .status(200)
     .json(
-      new APIResponse(
-        200,
-        playlist.videos,
-        "video add successfully to playlist"
-      )
+      new APIResponse(200, playlist, "video added to playlist successfully")
     );
 });
 
@@ -73,7 +64,7 @@ const getPlaylistById = asyncHandler(async (req, res) => {
   const { playlistId } = req.params;
 
   if (!playlistId) {
-    throw new APIError(400, "playlist Id is required");
+    throw new APIError(400, "playlist id is required");
   }
 
   const playlist = await Playlist.findById(playlistId);
@@ -87,94 +78,43 @@ const getPlaylistById = asyncHandler(async (req, res) => {
     .json(new APIResponse(200, playlist, "playlist fetched successfully"));
 });
 
-const getUserPlayList = asyncHandler(async (req, res) => {
-  const { userId } = req.params;
-
-  if (!userId) {
-    throw new APIError(400, "user id is required");
-  }
-
-  const userPlayList = await Playlist.findOne({ owner: userId });
-
-  if (!userPlayList) {
-    throw new APIError(404, "user playlist not found");
-  }
-
-  return res
-    .status(200)
-    .json(
-      new APIResponse(200, userPlayList, "user playlist fetched successfully")
-    );
-});
-
 const removeVideoFromPlaylist = asyncHandler(async (req, res) => {
   const { playlistId, videoId } = req.params;
 
   if (!playlistId || !videoId) {
-    throw new APIError(400, "playlist and video id is required");
+    throw new APIError(400, "playlist id and video id is required");
   }
 
   const playlist = await Playlist.findById(playlistId);
 
-  if (!playlistId) {
-    throw new APIError(404, "palylist not found");
+  if (!playlist) {
+    throw new APIError(404, "playlist not found");
   }
 
-  const videoIndex = playlist.videos.indexOf(videoId);
-
-  if (videoIndex === -1) {
+  if (!playlist.videos.includes(videoId)) {
     throw new APIError(404, "video not found");
   }
 
-  playlist.videos.splice(videoIndex, 1);
+  const indexOf = playlist.videos.indexOf(videoId);
+  playlist.videos.splice(indexOf, 1);
   await playlist.save({ validateBeforeSave: false });
 
   return res
     .status(200)
-    .json(new APIResponse(200, {}, "video delted sucessfully"));
-});
-
-const deletePlaylist = asyncHandler(async (req, res) => {
-  const { playlistId } = req.params;
-
-  if (!playlistId) {
-    throw new APIError(400, "playlist id is required");
-  }
-
-  const playlist = await Playlist.findById(playlistId);
-
-  if (!playlist) {
-    throw new APIError(404, "playlist not found");
-  }
-
-  if (!playlist.owner.toString() === req.user._id) {
-    throw new APIError(400, "You are unauthorized to delete this playlist");
-  }
-
-  await Playlist.findByIdAndDelete(playlistId);
-
-  return res.status(200).json(new APIResponse(200, {}, "playlist deleted"));
+    .json(
+      new APIResponse(200, null, "video deleted from playlist successfully")
+    );
 });
 
 const updatePlaylist = asyncHandler(async (req, res) => {
-  const { playlistId } = req.params;
   const { name, description } = req.body;
+  const { playlistId } = req.params;
 
-  if (!playlistId || !name || !description) {
-    throw new APIError(400, "all fields are required");
+  if (!name || !description) {
+    throw new APIError(400, "palylist name and discription is required");
   }
 
-  const playlist = await Playlist.findById(playlistId);
-
-  if (!playlist) {
-    throw new APIError(404, "playlist not found");
-  }
-
-  if (!playlist.owner.toString() === req.user_id) {
-    throw new APIError(400, "You are unauthorized to update this playlist");
-  }
-
-  const updatedPlaylist = await Playlist.findByIdAndUpdate(
+  const playlist = await Playlist.findByIdAndUpdate(
     playlistId,
     {
       $set: {
@@ -182,24 +122,33 @@ const updatePlaylist = asyncHandler(async (req, res) => {
         description,
       },
     },
-    {
-      new: true,
-    }
+    { new: true }
   );
 
   return res
     .status(200)
-    .json(
-      new APIResponse(200, updatedPlaylist, "playlist updated successfully")
-    );
+    .json(new APIResponse(200, playlist, "playlist updated successfully"));
+});
+
+const deletePlaylist = asyncHandler(async (req, res) => {
+  const { playlistId } = req.params;
+
+  if (!playlistId) {
+    throw new APIError(400, "playlist Id is required");
+  }
+
+  await Playlist.findByIdAndDelete(playlistId);
+
+  return res
+    .status(200)
+    .json(new APIResponse(200, null, "playlist deleted successfully"));
 });
 
 export {
-  createPlaylist,
-  addVideoToPlaylist,
+  createNewPlaylist,
   getPlaylistById,
-  getUserPlayList,
   removeVideoFromPlaylist,
-  deletePlaylist,
+  addVideoToPlaylist,
   updatePlaylist,
+  deletePlaylist,
 };

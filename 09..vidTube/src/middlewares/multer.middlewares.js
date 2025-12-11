@@ -1,8 +1,8 @@
 import multer from "multer";
-import { APIError } from "../utils/APIError.js";
+import path from "path";
+import { APIError } from "../utils/apiError.js";
 
-
-const videoStorage = multer.diskStorage({
+const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     cb(null, "./public/temp");
   },
@@ -11,28 +11,17 @@ const videoStorage = multer.diskStorage({
   },
 });
 
-
 const fileFilter = (req, file, cb) => {
-  if (file.fieldname  === "videoFile") {
-    if (file.mimetype.startsWith === "video/.mp4") {
-      cb(null, true);
-    } else {
-      cb(new APIError(400, "video only in .mp4 will be accepted"), false);
-    }
+  const imageExtenstions = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
+  const videoExtenstions = [".mp4", ".mov", ".avi", ".mkv", ".webm"];
+
+  const ext = path.extname(file.originalname).toLowerCase();
+
+  if (imageExtenstions.includes(ext) || videoExtenstions.includes(ext)) {
+    cb(null, true);
   } else {
-    if (file.mimetype.startsWith === "image/") {
-      cb(null, true);
-    } else {
-      cb(null, false);
-    }
+    cb(null, new APIError(400, "only image and video files are allowed"));
   }
 };
 
-const upload = multer({
-  storage: videoStorage,
-  limits: 100 * 1024 * 1024,
-});
-
-// const upload = multer({ storage });
-
-export { upload };
+export const upload = multer({ storage, fileFilter });

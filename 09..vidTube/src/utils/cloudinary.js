@@ -1,7 +1,9 @@
 import { v2 as cloudinary } from "cloudinary";
 import fs from "fs";
 import dotenv from "dotenv";
-dotenv.config();
+dotenv.config({
+  path: "./.env",
+});
 
 // Configuration
 cloudinary.config({
@@ -10,30 +12,30 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-const uploadOnCloudinary = async (localFile) => {
+const uploadImageOnCloudinary = async (localPath) => {
   try {
-    if (!localFile) return;
-    const response = await cloudinary.uploader.upload(localFile, {
+    if (!localPath) return;
+
+    const response = await cloudinary.uploader.upload(localPath, {
       resource_type: "auto",
     });
-    fs.unlinkSync(localFile);
+
+    fs.unlinkSync(localPath);
     return response;
   } catch (error) {
-    console.log("uploadin file error on cloud", error);
-    fs.unlinkSync(localFile);
+    console.log("Error! uploadin image ", error);
     return null;
   }
 };
 
-const uploadVideoToCloudinary = async (videoLocalPath) => {
+const uploadVideoOnCloudinary = async (localPath) => {
   try {
-    const response = await cloudinary.uploader.upload(videoLocalPath, {
-      resource_type: "video",
-    });
-    fs.unlinkSync(videoLocalPath);
+    const response = await cloudinary.uploader.upload(localPath);
+
+    fs.unlinkSync(localPath);
     return response;
   } catch (error) {
-    console.log("Error! video file in multer");
+    console.log("Error! uploading video ", error);
     return null;
   }
 };
@@ -42,9 +44,13 @@ const deleteFromCloudinary = async (publicId) => {
   try {
     await cloudinary.uploader.destroy(publicId);
   } catch (error) {
-    console.log("Error while Deleting Images from Cloud", error);
+    console.log("Error! images not deleted from cloudinary ", error);
     return null;
   }
 };
 
-export { uploadOnCloudinary, deleteFromCloudinary, uploadVideoToCloudinary };
+export {
+  uploadImageOnCloudinary,
+  uploadVideoOnCloudinary,
+  deleteFromCloudinary,
+};

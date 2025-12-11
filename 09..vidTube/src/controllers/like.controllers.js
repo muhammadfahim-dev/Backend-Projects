@@ -1,17 +1,17 @@
-import { APIResponse } from "../utils/APIresponse.js";
+import { APIError } from "../utils/apiError.js";
+import { APIResponse } from "../utils/apiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { APIError } from "../utils/APIError.js";
-import { Comment } from "../models/comment.models.js";
-import { Video } from "../models/video.models.js";
-import { Like } from "../models/like.models.js";
-import { Tweet } from "../models/tweet.models.js";
+import { Video } from "../models/video.model.js";
+import { Like } from "../models/like.model.js";
+import { Tweet } from "../models/tweet.model.js";
 import mongoose from "mongoose";
 
 const toggleVideoLike = asyncHandler(async (req, res) => {
   const { videoId } = req.params;
+  const { content } = req.body;
 
-  if (!videoId) {
-    throw new APIError(400, "video id is required");
+  if (!videoId || !content) {
+    throw new APIError(400, "video and content id is required");
   }
 
   const video = await Video.findById(videoId);
@@ -19,32 +19,31 @@ const toggleVideoLike = asyncHandler(async (req, res) => {
     throw new APIError(404, "video not found");
   }
 
-  const existedLike = await Like.find({
-    likedBy: req.user._id,
-    video: videoId,
-  });
+  const existedLike = await Like.findOne({ video: videoId, content });
+
   if (existedLike) {
-    await existedLike.deleteOne();
-    return res.status(200).json(new APIError(200, "unliked video"));
+    existedLike.deleteOne();
+    return res.status(200).json(new APIResponse(200, null, "unlike video"));
   }
 
   const like = await Like.create({
+    content,
     video: videoId,
-    likedBy: req.user._id,
   });
 
   if (!like) {
-    throw new APIError(500, "something went while liking video");
+    throw new APIError(500, "something went wrong while liking video");
   }
 
   return res.status(200).json(new APIResponse(200, like, "video liked"));
 });
 
-const toggleCommenLike = asyncHandler(async (req, res) => {
+const toggleCommentLike = asyncHandler(async (req, res) => {
   const { commentId } = req.params;
+  const { content } = req.body;
 
-  if (!commentId) {
-    throw new APIError(400, "comment id is required");
+  if (!commentId || !content) {
+    throw new APIError(400, "comment and content id is required");
   }
 
   const comment = await Comment.findById(commentId);
@@ -52,22 +51,20 @@ const toggleCommenLike = asyncHandler(async (req, res) => {
     throw new APIError(404, "comment not found");
   }
 
-  const existedLike = await Like.find({
-    likedBy: req.user._id,
-    video: commentId,
-  });
+  const existedLike = await Like.findOne({ comment: commentId, content });
+
   if (existedLike) {
-    await existedLike.deleteOne();
-    return res.status(200).json(new APIError(200, "unliked comment"));
+    existedLike.deleteOne();
+    return res.status(200).json(new APIResponse(200, null, "unlike video"));
   }
 
   const like = await Like.create({
+    content,
     comment: commentId,
-    likedBy: req.user._id,
   });
 
   if (!like) {
-    throw new APIError(500, "something went while liking comment");
+    throw new APIError(500, "something went wrong while liking comment");
   }
 
   return res.status(200).json(new APIResponse(200, like, "comment liked"));
@@ -75,9 +72,10 @@ const toggleCommenLike = asyncHandler(async (req, res) => {
 
 const toggleTweetLike = asyncHandler(async (req, res) => {
   const { tweetId } = req.params;
+  const { content } = req.body;
 
-  if (!tweetId) {
-    throw new APIError(400, "tweet id is required");
+  if (!tweetId || !content) {
+    throw new APIError(400, "tweet id and content  is required");
   }
 
   const tweet = await Tweet.findById(tweetId);
@@ -85,37 +83,36 @@ const toggleTweetLike = asyncHandler(async (req, res) => {
     throw new APIError(404, "tweet not found");
   }
 
-  const existedLike = await Like.find({
-    likedBy: req.user._id,
-    video: tweetId,
-  });
+  const existedLike = await Like.findOne({ tweet: tweetId, content });
+
   if (existedLike) {
-    await existedLike.deleteOne();
-    return res.status(200).json(new APIError(200, "unliked tweet"));
+    existedLike.deleteOne();
+    return res.status(200).json(new APIResponse(200, null, "unlike tweet"));
   }
 
   const like = await Like.create({
+    content,
     tweet: tweetId,
-    likedBy: req.user._id,
   });
 
   if (!like) {
-    throw new APIError(500, "something went while liking tweet");
+    throw new APIError(500, "something went wrong while liking tweet");
   }
 
   return res.status(200).json(new APIResponse(200, like, "tweet liked"));
 });
 
 const getLikedVideos = asyncHandler(async (req, res) => {
-  const userId = req.user._id;
+  const { userId } = req.user_id;
+
   if (!userId) {
-    throw new APIError(400, "You are unauthorized");
+    throw new APIError(400, "video id is required");
   }
 
-  const videos = Like.aggregate([
+  const likedVideos = await Like.aggregate([
     {
       $match: {
-        likedBy: new mongoose.Types.ObjectId(userId),
+        likedBy: mongoose.Types.ObjectId(userId),
         video: { $ne: null },
       },
     },
@@ -124,15 +121,15 @@ const getLikedVideos = asyncHandler(async (req, res) => {
         from: "videos",
         localField: "video",
         foreignField: "_id",
-        as: "videosInfo",
+        as: "videos_info",
       },
     },
     {
-      $unwind: "$videosInfo",
+      $unwind: "$videos_info",
     },
     {
       $replaceRoot: {
-        newRoot: "$videosInfo",
+        newRoot: "$videos_info",
       },
     },
     {
@@ -144,7 +141,9 @@ const getLikedVideos = asyncHandler(async (req, res) => {
 
   return res
     .status(200)
-    .json(new APIResponse(200, video, "videos fetched successfully"));
+    .json(
+      new APIResponse(200, likedVideos, "liked videos fetched successfully")
+    );
 });
 
-export { toggleVideoLike, toggleCommenLike, toggleTweetLike, getLikedVideos };
+export { toggleVideoLike, toggleCommentLike, toggleTweetLike, getLikedVideos };

@@ -1,39 +1,21 @@
 import express from "express";
-import { upload } from "../middlewares/multer.middlewares.js";
+import { checkUserAuthorization } from "../middlewares/auth.middlewares.js";
 import {
   addNewVideo,
-  DeleteVideoById,
   getAllVideos,
+  deleteVideoById,
   getVideoById,
-  togglePublishStatus,
+  togglePublicStatus,
   updateVideoDetails,
 } from "../controllers/video.controllers.js";
-import { verifyJWT } from "../middlewares/auth.middlewares.js";
 
 const router = express.Router();
 
-router.route("/new-video").post(
-  verifyJWT,
-  upload.fields([
-    {
-      name: "videoFile",
-      maxCount: 1,
-    },
-    {
-      name: "thumbnail",
-      maxCount: 1,
-    },
-  ]),
-  addNewVideo
-);
-
-router.route("/all-videos").get(getAllVideos);
+router.route("/newVideo").post(addNewVideo);
+router.route("/get-allVideos").post(getAllVideos);
+router.route("/delete-video/:videoId").delete(deleteVideoById);
 router.route("/get-video/:videoId").get(getVideoById);
-router.route("/delete-video/:videoId").delete(DeleteVideoById);
-router
-  .route("/update-video")
-  .put(upload.single("thumbnail"), updateVideoDetails);
-
-router.route("/toggle-publish/:videoId").get(togglePublishStatus)
+router.route("/update-video/:videoId").put(updateVideoDetails);
+router.route("/toggle-publish/:videoId").put(togglePublicStatus);
 
 export default router;

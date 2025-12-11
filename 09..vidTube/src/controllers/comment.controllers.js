@@ -1,16 +1,16 @@
-import { APIResponse } from "../utils/APIresponse.js";
+import { APIError } from "../utils/apiError.js";
+import { APIResponse } from "../utils/apiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { APIError } from "../utils/APIError.js";
-import { Comment } from "../models/comment.models.js";
-import { Video } from "../models/video.models.js";
+import { Comment } from "../models/comment.model.js";
+import { Video } from "../models/video.model.js";
 import mongoose from "mongoose";
 
 const createComment = asyncHandler(async (req, res) => {
-  const { videoId } = req.params;
   const { content } = req.body;
+  const { videoId } = req.params;
 
-  if (!videoId || !content) {
-    throw new APIError(400, "video id and content is required");
+  if (!content || !videoId) {
+    throw new APIError(400, "conetnt is required");
   }
 
   const video = await Video.findById(videoId);
@@ -25,15 +25,15 @@ const createComment = asyncHandler(async (req, res) => {
   });
 
   if (!comment) {
-    throw new APIError(500, "somthing went wrong while creating comment");
+    throw new APIError(500, "somethin went wrong while creating comment");
   }
 
   return res
-    .status(201)
-    .json(new APIResponse(200, comment, "comment added to video"));
+    .status(200)
+    .json(new APIResponse(200, comment, "comment created successfully"));
 });
 
-const getVideoComments = asyncHandler(async (req, res) => {
+const getVideocomments = asyncHandler(async (req, res) => {
   const { limit = 10, page = 1 } = req.query;
   const { videoId } = req.params;
 
@@ -41,22 +41,17 @@ const getVideoComments = asyncHandler(async (req, res) => {
     throw new APIError(400, "video id is required");
   }
 
-  const skip = (page - 1) * limit;
+  const skip = (parseInt(page) - 1) * parseInt(limit);
 
-  const video = await Video.findById(videoId);
-  if (!video) {
-    throw new APIError(404, "video not found");
-  }
-
-  const comment = await Video.aggregate([
+  const videoComments = await Video.aggregate([
     {
       $match: {
-        video: new mongoose.Types.ObjectId(videoId),
+        video: mongoose.Types.ObjectId(videoId),
       },
     },
     {
       $lookup: {
-        from: "user",
+        from: "users",
         localField: "owner",
         foreignField: "_id",
         as: "ownerInfo",
@@ -65,7 +60,6 @@ const getVideoComments = asyncHandler(async (req, res) => {
     {
       $unwind: "$ownerInfo",
     },
-
     {
       $skip: skip,
     },
@@ -75,36 +69,28 @@ const getVideoComments = asyncHandler(async (req, res) => {
     {
       $project: {
         content: 1,
-        video: 1,
         _id: 1,
-        "owner.username": 1,
-        "ownerInfo.avatar": 1,
-        "owner._id": 1,
+        "$ownerInfo.username": 1,
+        "$ownerInfo.avatar": 1,
+        "ownerInfo._id": 1,
       },
     },
   ]);
 
   return res
     .status(200)
-    .json(new APIResponse(200, comment, "video comments fetched successfully"));
+    .json(
+      new APIResponse(200, videoComments, "video comments fetched successfully")
+    );
 });
 
 const updateComment = asyncHandler(async (req, res) => {
   const { commentId } = req.params;
   const { content } = req.body;
 
-  if (!commentId || !content) {
-    throw new APIError(400, "comment Id and content is required");
+  if (!content || !commentId) {
+    throw new APIError(400, "content and comment id is required");
   }
-
-  const comment = await Comment.findById(commentId);
-  if (!comment) {
-    throw new APIError(404, "comment not found");
-  }
-
-  // if (comment.owner.toString() !== req.user._id) {
-  //   throw new APIError(400, "You unauthorized for this to update");
-  // }
 
   const updatedComment = await Comment.findByIdAndUpdate(
     commentId,
@@ -113,14 +99,12 @@ const updateComment = asyncHandler(async (req, res) => {
         content,
       },
     },
-    {
-      new: true,
-    }
+    { new: true }
   );
 
   return res
     .status(200)
-    .json(new APIResponse(200, updatedComment, "comment updated sucessfully"));
+    .json(new APIResponse(200, updateComment, "comment updated successfully"));
 });
 
 const deleteComment = asyncHandler(async (req, res) => {
@@ -130,18 +114,11 @@ const deleteComment = asyncHandler(async (req, res) => {
     throw new APIError(400, "comment id is required");
   }
 
-  const comment = await Comment.findById(commentId);
-  if (!comment) {
-    throw new APIError(404, "comment not found");
-  }
+  await Comment.findByIdAndDelete(commentId);
 
-  // if (comment.owner.toString() !== req.user._id) {
-  //   throw new APIError(400, "You are unauthorized to delete comment");
-  // }
-
-  await comment.deleteOne();
-
-  return res.status(200).json(200, null, "comment deleted sucessfully");
+  return res
+    .status(200)
+    .json(new APIResponse(200, null, "comment deleted successfully"));
 });
 
-export { createComment, getVideoComments, updateComment, deleteComment };
+export { createComment, getVideocomments, updateComment, deleteComment };

@@ -1,151 +1,128 @@
-import { APIResponse } from "../utils/APIresponse.js";
+import { APIError } from "../utils/apiError.js";
+import { APIResponse } from "../utils/apiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { User } from "../models/user.models.js";
-import { APIError } from "../utils/APIError.js";
+import { User } from "../models/user.model.js";
+import { uploadImageOnCloudinary } from "../utils/cloudinary.js";
 import jwt from "jsonwebtoken";
-import {
-  uploadOnCloudinary,
-  deleteFromCloudinary,
-} from "../utils/cloudinary.js";
 import mongoose from "mongoose";
 
-const generateAcessAndRefreshToken = async (userId) => {
+const generateAccessAndRefreshToken = async (userId) => {
   try {
     const user = await User.findById(userId);
-
     if (!user) {
-      throw new APIError(404, "user does not exist");
+      throw new APIError(404, "user not found on this ID");
     }
 
-    const accessToken = user.generateAcessToken();
-    const refreshToken = user.generateRefreshToken();
+    const accessToken = await user.generateAccessToken();
+    const refreshToken = await user.generateRefreshToken();
+
+    if (!accessToken || !refreshToken) {
+      throw new APIError(
+        500,
+        "something went wrong while generating refresh and access token"
+      );
+    }
 
     user.refreshToken = refreshToken;
     await user.save({ validateBeforeSave: false });
 
-    return { accessToken, refreshToken };
+    return { refreshToken, accessToken };
   } catch (error) {
     throw new APIError(
       500,
-      "something went wrong while generating refresh token or accesstoken",
+      "something went wrong while generating refresh and access token",
       error
     );
   }
 };
 
 const registerUser = asyncHandler(async (req, res) => {
-  const { fullname, username, email, password } = req.body;
-  console.log(req.body);
-  if (
-    [fullname, username, email, password].some((field) => field?.trim() === "")
-  ) {
-    throw new APIError(400, "all Fiedls are requid");
+  const { username, fullname, password, email } = req.body;
+
+  if ([username, fullname, password, email].some((field) => field === "")) {
+    throw new APIError(400, "all fields are required");
   }
 
   const existedUser = await User.findOne({
     $or: [{ username }, { email }],
   });
+
   if (existedUser) {
-    throw new APIError(400, "User already exist");
+    throw new APIError(400, "User allready exists");
   }
 
-  console.log(req.files);
   const avatarLocalPath = req.files?.avatar[0]?.path;
   const coverImageLocalPath = req.files?.coverImage[0]?.path;
 
-  if (!avatarLocalPath) {
-    throw new APIError(400, "avatar is missing");
-  }
-
-  // const avatar = await uploadOnCloudinary(avatar);
-  // let coverImage = "";
-  // if (coverImageLocalPath) {
-  //   coverImage = await uploadOnCloudinary(coverImageLocalPath);
-  // }
-
   let avatar;
   try {
-    avatar = await uploadOnCloudinary(avatarLocalPath);
-    console.log("avatar uploaded successfully");
+    avatar = await uploadImageOnCloudinary(avatarLocalPath);
   } catch (error) {
-    console.log("Error! aploading avatar");
-    throw new APIError(500, "failed uploading avatar");
+    console.log("avatar not uploaded successfully", error);
+  }
+
+  if (!avatar) {
+    throw new APIError(404, "avatar not found");
   }
 
   let coverImage;
   try {
-    coverImage = await uploadOnCloudinary(coverImageLocalPath);
-    console.log("coverImage uploaded successfully");
+    coverImage = await uploadImageOnCloudinary(coverImageLocalPath);
   } catch (error) {
-    console.log("Error! aploading coverImage");
-    throw new APIError(500, "failed uploading coverImage");
+    console.log("coverImage not uploaded successfully", error);
   }
 
-  try {
-    const user = await User.create({
-      fullname,
-      username,
-      password,
-      email,
-      avatar: avatar?.url,
-      coverImage: coverImage?.url || "",
-    });
+  const user = await User.create({
+    username,
+    fullname,
+    email,
+    password,
+    coverImage: coverImage?.url,
+    avatar: avatar?.url,
+  });
 
-    const createdUser = await User.findById(user._id).select(
-      "-password -refreshToken"
-    );
-
-    if (!createdUser) {
-      throw new APIError(500, "somthing went wrong while registering user");
-    }
-
-    return res
-      .status(201)
-      .json(new APIResponse(200, createdUser, "user registered successfully"));
-  } catch (error) {
-    try {
-      if (avatar) {
-        deleteFromCloudinary(avatar.public_id);
-      }
-      if (coverImage) {
-        deleteFromCloudinary(coverImage.public_id);
-      }
-    } catch (error) {
-      console.log("Error ! while deleting images", error);
-      throw new APIError(
-        500,
-        "somthing went wrong while registering user and images were deleted successfully"
-      );
-    }
+  if (!user) {
+    throw new APIError(500, "someting went wrong while registering user");
   }
+
+  return res
+    .status(201)
+    .json(new APIResponse(200, user, "user registered successfully"));
 });
 
 const loginUser = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
-  if (!email) {
-    throw new APIError(404, "Email is required");
+
+  if (!email || !password) {
+    throw new APIError(400, "email and password is required");
   }
 
   const user = await User.findOne({ email });
 
   if (!user) {
-    throw new APIError(401, "Wrong credentials");
-  }
-  const isPasswordValid = user.isPasswordCorrect(password);
-  if (!isPasswordValid) {
-    throw new APIError(401, "Password incorrect");
+    throw new APIError(404, "user not found");
   }
 
-  const { refreshToken, accessToken } = await generateAcessAndRefreshToken(
+  const isPasswordValid = await user.isPasswordCorrect(password);
+
+  if (!isPasswordValid) {
+    throw new APIError(400, "incorrect Password");
+  }
+
+  const { accessToken, refreshToken } = await generateAccessAndRefreshToken(
     user._id
   );
 
-  const loggedInUser = await User.findById(user._id).select(
+  if (!accessToken || !refreshToken) {
+    throw new APIError(500, "Error! getting access and refresh token");
+  }
+
+  const logedInUser = await User.findById(user._id).select(
     "-password -refreshToken"
   );
 
-  if (!loggedInUser) {
-    throw new APIError(500, "Error! with refresh and access Token ");
+  if (!logedInUser) {
+    throw new APIError(500, "Error! user not loged in ");
   }
 
   const options = {
@@ -160,109 +137,114 @@ const loginUser = asyncHandler(async (req, res) => {
     .json(
       new APIResponse(
         200,
-        { user: loggedInUser, accessToken, refreshToken },
-        "User Logged In successfully"
+        { logedInUser, accessToken, refreshToken },
+        "user loged in successfully"
       )
     );
 });
 
-const logedOutUser = asyncHandler(async (req, res) => {
-  await User.findByIdAndUpdate(
+const refreshAccessToken = asyncHandler(async (req, res) => {
+  const { userRefreshToken } = req.body;
+
+  if (!userRefreshToken) {
+    throw new APIError(400, "invalid refresh token");
+  }
+
+  const userPayload = jwt.verify(
+    userRefreshToken,
+    process.env.REFRESH_TOKEN_SECRET
+  );
+
+  if (!userPayload) {
+    throw new APIError(400, "Error! verifying the token");
+  }
+
+  const user = await User.findById(userPayload._id);
+
+  if (!user) {
+    throw new APIError(404, "user not found");
+  }
+
+  const { accessToken, refreshToken } = await generateAccessAndRefreshToken(
+    user._id
+  );
+
+  if (!accessToken || !refreshToken) {
+    throw new APIError(
+      500,
+      "something went wrong while generating access and refresh token"
+    );
+  }
+
+  const options = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+  };
+
+  return res
+    .status(200)
+    .cookie("accessToken", accessToken, options)
+    .cookie("refreshToken", refreshToken, options)
+    .json(
+      new APIResponse(
+        200,
+        { accessToken, refreshToken },
+        "refresh access token successfully"
+      )
+    );
+});
+
+const logoutUser = asyncHandler(async (req, res) => {
+  await User.findByIdAndDelete(
     req.user._id,
     {
       $set: {
-        refreshToken: undefined,
+        refreshToken: null,
       },
     },
-    {
-      new: true,
-    }
+    { new: true }
   );
 
   return res
     .status(200)
     .clearCookie("refreshToken")
     .clearCookie("accessToken")
-    .json(new APIResponse(200, {}, "user loged out successfully"));
-});
-
-const refreshAcessToken = asyncHandler(async (req, res) => {
-  const incomingRefreshToken =
-    req.cookies.refreshToken || req.body.refreshToken;
-
-  if (!incomingRefreshToken) {
-    throw new APIError(401, "refresh token required");
-  }
-
-  try {
-    const decodedToken = jwt.verify(
-      incomingRefreshToken,
-      process.env.REFRESH_TOKEN_SECRET
-    );
-
-    const user = await User.findById(decodedToken?._id);
-    if (!user) {
-      throw new APIError(401, "invalid refresh Token");
-    }
-
-    if (incomingRefreshToken !== user.refreshToken) {
-      throw new APIError(401, "invalid refresh token");
-    }
-
-    const { refreshToken: newRefreshToken, accessToken } =
-      await generateAcessAndRefreshToken(user._id);
-
-    const options = {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-    };
-
-    return res
-      .status(200)
-      .cookie("refreshToken", newRefreshToken, options)
-      .cookie("accessToken", accessToken, options)
-      .json(
-        new APIResponse(
-          200,
-          { refreshToken: newRefreshToken, accessToken },
-          "Refresh AcessToken succesfully"
-        )
-      );
-  } catch (error) {
-    throw new APIError(
-      500,
-      "something went wrong while refreshing access token"
-    );
-  }
+    .json(new APIResponse(200, null, "user log out successfully"));
 });
 
 const updateUserPassword = asyncHandler(async (req, res) => {
-  const { currPassword, newPassword } = req.body;
-  if (!currPassword) {
-    throw new APIError(400, "Current Password reqired");
+  const { password } = req.body;
+
+  if (!password) {
+    throw new APIError(400, "password is required");
   }
-  const user = await User.findById(req.user._id);
-  const isPasswordValid = user.isPasswordCorrect(currPassword);
-  if (!isPasswordValid) {
-    throw new APIError(400, "Your current Password incorrect");
-  }
-  user.password = newPassword;
-  user.save({ validateBeforeSave: false });
+
+  const user = await User.findByIdAndUpdate(
+    req.user._id,
+    {
+      $set: {
+        password,
+      },
+    },
+    { new: true }
+  ).select("-password -refreshToken");
 
   return res
     .status(200)
-    .json(new APIResponse(200, {}, "User password updated"));
+    .json(new APIResponse(200, user, "user password updated successfully"));
 });
 
 const getUserDetails = asyncHandler(async (req, res) => {
-  return res.status(200).json(new APIResponse(200, req.user, "User Details"));
+  return res
+    .status(200)
+    .json(new APIResponse(200, req.user, "fetched user details successfully"));
 });
 
 const updateUserDetails = asyncHandler(async (req, res) => {
   const { fullname, email } = req.body;
 
   if (!fullname || !email) {
-    throw new APIError(400, "fullName and Email is required");
+    throw new APIError(400, "fullname and email is required");
   }
 
   const user = await User.findByIdAndUpdate(
@@ -274,71 +256,96 @@ const updateUserDetails = asyncHandler(async (req, res) => {
       },
     },
     { new: true }
-  ).select("-password -refreshToken");
+  );
 
   return res
     .status(200)
-    .json(new APIError(200, user, "user Details updated successfully"));
+    .json(new APIResponse(200, user, "user details updated successfully"));
+});
+
+const getAllUsers = asyncHandler(async (req, res) => {
+  const allUsers = await User.find({});
+
+  if (!allUsers) {
+    throw new APIError(500, "something went wrong while fetching all users");
+  }
+
+  return res
+    .status(200)
+    .json(new APIResponse(200, allUsers, "users fetched successfully"));
 });
 
 const updateUserAvatar = asyncHandler(async (req, res) => {
-  const avatarLocalPath = req.files?.avatar[0].path;
+  const avatarLocalPath = req.file.path;
   if (!avatarLocalPath) {
-    throw new APIError(400, "Avatar is required");
+    throw new APIError(400, "avatar is required");
   }
 
-  const avatar = await uploadOnCloudinary(avatarLocalPath);
+  let avatar;
+  try {
+    avatar = uploadImageOnCloudinary(avatarLocalPath);
+  } catch (error) {
+    console.log("something went wrong while updating avatar ", error);
+  }
+
   if (!avatar) {
-    throw new APIError(500, "avatar not uploaded successfully");
+    throw new APIError(400, "avatar not found during updating");
   }
 
   const user = await User.findByIdAndUpdate(
     req.user._id,
     {
       $set: {
-        avatar: avatar?.url,
+        avatar: avatar.url,
       },
     },
-    {
-      new: true,
-    }
-  ).select("-password -refreshToken");
+    { new: true }
+  );
 
   return res
     .status(200)
-    .json(new APIResponse(200, user, "User avatar updated"));
+    .json(new APIResponse(200, user, "user avatar is updated successfully"));
 });
 
 const updateUserCoverImage = asyncHandler(async (req, res) => {
-  const coverImageLocalPath = req.files?.coverImage[0].path;
+  const coverImageLocalPath = req.file.path;
+
   if (!coverImageLocalPath) {
-    throw new APIError(400, "coverImage is required");
+    throw new APIError(400, "coverimage is required");
   }
 
-  const coverImage = await uploadOnCloudinary(coverImageLocalPath);
-  if (coverImage) {
-    throw new APIError(500, "coverImage not uploaded successfully");
+  let coverImage;
+  try {
+    coverImage = uploadImageOnCloudinary(coverImageLocalPath);
+  } catch (error) {
+    console.log("coverImage not uploded during updating");
+  }
+
+  if (!coverImage) {
+    throw new APIError(400, "coverImage not found during updating");
   }
 
   const user = await User.findByIdAndUpdate(
     req.user._id,
     {
       $set: {
-        coverImage: coverImage?.url,
+        coverImage: coverImage.url,
       },
     },
-    {
-      new: true,
-    }
-  ).select("-password -refreshToken");
+    { new: true }
+  );
 
   return res
     .status(200)
-    .json(new APIResponse(200, user, "User coverImage updated"));
+    .json(new APIResponse(200, user, "coverImage updated  successfully"));
 });
 
 const getUserChannelProfile = asyncHandler(async (req, res) => {
   const { username } = req.params;
+
+  if (!username) {
+    throw new APIError(400, "username is required");
+  }
 
   const channel = await User.aggregate([
     {
@@ -356,9 +363,9 @@ const getUserChannelProfile = asyncHandler(async (req, res) => {
     },
     {
       $lookup: {
-        from: "subsriptions",
+        from: "subscriptions",
         localField: "_id",
-        foreignField: "subsciber",
+        foreignField: "subscriber",
         as: "subscribedTo",
       },
     },
@@ -368,12 +375,15 @@ const getUserChannelProfile = asyncHandler(async (req, res) => {
           $size: "$subscribers",
         },
         subscribedToCount: {
-          $size: "$subscribedTo",
+          $size: "subscribedTo",
         },
-        isSubscibed: {
+        isSubscribed: {
           $cond: {
             if: {
-              $in: [req.user._id, ["$subscibers.subscriber"]],
+              $in: [
+                mongoose.Types.ObjectId(req.user._id),
+                "$subscribers.subscriber",
+              ],
             },
             then: true,
             else: false,
@@ -383,31 +393,31 @@ const getUserChannelProfile = asyncHandler(async (req, res) => {
     },
     {
       $project: {
-        fullname: 1,
         username: 1,
-        email: 1,
         avatar: 1,
         coverImage: 1,
-        isSubscibed: 1,
-        subscribedToCount: 1,
+        email: 1,
         subscribersCount: 1,
+        subscribedToCount: 1,
+        isSubscribed: 1,
       },
     },
   ]);
-  if (!channel.length) {
-    throw new APIError(500, "Error! while getting channel Profile");
+
+  if (!channel) {
+    throw new APIError(404, "channel not found");
   }
 
   return res
     .status(200)
-    .json(new APIResponse(200, channel[0], "User channel profile"));
+    .json(new APIResponse(200, channel, "user channle profile details"));
 });
 
 const getWatchHistory = asyncHandler(async (req, res) => {
   const user = await User.aggregate([
     {
       $match: {
-        _id: new mongoose.Types.ObjectId(req.user?._id),
+        _id: mongoose.Types.ObjectId(req.user._id),
       },
     },
     {
@@ -422,13 +432,13 @@ const getWatchHistory = asyncHandler(async (req, res) => {
               from: "users",
               localField: "owner",
               foreignField: "_id",
-              as: "owner",
+              as: "ownerInfo",
               pipeline: [
                 {
                   $project: {
-                    fullname: 1,
                     username: 1,
                     avatar: 1,
+                    coverImage: 1,
                   },
                 },
               ],
@@ -437,7 +447,7 @@ const getWatchHistory = asyncHandler(async (req, res) => {
           {
             $addFields: {
               owner: {
-                $first: "$owner",
+                $first: "$ownerInfo",
               },
             },
           },
@@ -447,16 +457,16 @@ const getWatchHistory = asyncHandler(async (req, res) => {
   ]);
 
   if (!user.length) {
-    throw new APIError(500, "Error! fetching watchHistory");
+    throw new APIError(400, "something went wrong while getting watch history");
   }
-  console.log(user);
+
   return res
     .status(200)
     .json(
       new APIResponse(
         200,
         user[0]?.watchHistory,
-        "fetched watchHistory successfullyF"
+        "watchHistory get successfully"
       )
     );
 });
@@ -464,13 +474,13 @@ const getWatchHistory = asyncHandler(async (req, res) => {
 export {
   registerUser,
   loginUser,
-  refreshAcessToken,
-  logedOutUser,
+  refreshAccessToken,
+  logoutUser,
   updateUserPassword,
   getUserDetails,
   updateUserDetails,
-  updateUserAvatar,
+  getAllUsers,
   updateUserCoverImage,
+  updateUserAvatar,
   getUserChannelProfile,
-  getWatchHistory,
 };

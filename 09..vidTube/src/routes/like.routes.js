@@ -1,17 +1,17 @@
 import express from "express";
 import {
   getLikedVideos,
-  toggleCommenLike,
+  toggleCommentLike,
   toggleTweetLike,
   toggleVideoLike,
 } from "../controllers/like.controllers.js";
-import { verifyJWT } from "../middlewares/auth.middlewares.js";
+import { checkUserAuthorization } from "../middlewares/auth.middlewares.js";
 
 const router = express.Router();
 
-router.route("/toggle-videoLike/:videoId").get(verifyJWT, toggleVideoLike);
-router.route("/toggle-commentLike/:commentId").get(verifyJWT, toggleCommenLike);
-router.route("/toggle-tweetLike/:tweetId").get(verifyJWT, toggleTweetLike);
-router.route("/get-likedVideos").get(verifyJWT, getLikedVideos);
+router.route("/video-like/:videoId").post(toggleVideoLike);
+router.route("/comment-like/:commentId").post(toggleCommentLike);
+router.route("/tweet-like/:tweetId").post(toggleTweetLike);
+router.route("/liked-videos").get(checkUserAuthorization, getLikedVideos);
 
 export default router;
