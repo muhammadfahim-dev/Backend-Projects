@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <%- include("./partials/head") %>
+    <title>Home</title>
+  </head>
+
+  <body>
+    <%- include("./partials/nav") %>
+
+    <div class="conatiner m-4">
+      <form action="/blog" method="post" enctype="multipart/form-data">
+        <div class="mb-3">
+          <label for="title" class="form-label">CoverImage</label>
+          <input
+            type="file"
+            class="form-control"
+            id="exampleInputEmail1"
+            aria-describedby="emailHelp"
+            name="coverImage"
+          />
+        </div>
+        <div class="mb-3">
+          <label for="title" class="form-label">Tittle</label>
+          <input
+            type="text"
+            class="form-control"
+            id="exampleInputEmail1"
+            aria-describedby="emailHelp"
+            name="title"
+          />
+        </div>
+
+        <div class="mb-3">
+          <label for="title" class="form-label">Body</label>
+          <textarea name="body" id="body" class="form-control"></textarea>
+        </div>
+        <div class="mb-3">
+          <input type="submit" class="btn btn-primary" value="view" />
+        </div>
+      </form>
+    </div>
+
+    <%- include("./partials/script") %>
+  </body>
+</html>

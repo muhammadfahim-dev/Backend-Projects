@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>chatting app</title>
+</head>
+<body>
+    <h1>wellcome to our site</h1>
+    <input type="text" placeholder="Enter Message" id="inputBox">
+    <button id="sendBtn">send</button>
+
+    <div class="allMessages"></div>
+
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const scoket = io()
+
+        let inputBox = document.querySelector("#inputBox")
+        let sendBtn = document.querySelector("#sendBtn")
+        let allMessages = document.querySelector(".allMessages")
+
+        scoket.on("message", (message)=>{
+            const p = document.createElement("p")
+            p.innerHTML = message
+            allMessages.appendChild(p)
+            inputBox.value = ""
+        })
+
+        sendBtn.addEventListener("click", (e)=>{
+            let message  = inputBox.value
+            scoket.emit("user-message", message)
+        })
+    </script>
+</body>
+</html>

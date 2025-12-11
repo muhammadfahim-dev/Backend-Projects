@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <%- include("./partials/head") %>
+        <title>Home</title>
+</head>
+
+<body>
+    <%- include("./partials/nav") %>
+
+        <div class="container mt-3">
+            <h1>
+                <%= blog?.title %>
+            </h1>
+            <img src="<%= blog?.coverImage %>" alt="" width="500">
+            <pre><%= blog?.body %></pre>
+            <img src="<%= blog.createdBy.avatar %>" alt="" width="50">
+            <%= blog.createdBy.fullName %>
+        </div>
+
+        <% if (locals.user) { %>
+            <h2>comments (<%= comments.length %>)</h2>
+            <form action="/comment/<%= blog._id %>" method="post">
+                <div class="mb-3 mt-4 ml-3">
+                    <input type="text" class="form-control" id="exampleInputEmail1" aria-describedby="emailHelp"
+                        name="content" placeholder="Enter Your Comment">
+
+                    <button class="btn btn-sm btn-primary" type="submit">Add</button>
+                </div>
+            </form>
+            <% } %>
+
+
+                <div class="container mt-3">
+                    <% comments?.forEach(comment=> { %>
+                        <div>
+                            <img src="<%= blog.createdBy.avatar %>" alt="" width="50">
+                            <%= blog.createdBy.fullName %>
+                            <p><%= comment.content %></p>
+                        </div>
+                        <% }) %>
+                </div>
+
+                <%- include("./partials/script") %>
+</body>

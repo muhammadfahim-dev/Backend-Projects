@@ -1,0 +1,35 @@
+import jwt from "jsonwebtoken";
+import { APIError } from "../utils/APIError.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { User } from "../models/user.models.js";
+
+const verifyJWT = asyncHandler(async (req, res, next) => {
+  const token = req.headers["authorization"]?.replace("Bearer ", "");
+
+  if (!token) {
+    throw new APIError(401, "Unauthorized");
+  }
+
+  try {
+    const decodedToken = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET);
+
+    if (!decodedToken) {
+      throw new APIError(401, "invalid token");
+    }
+
+    const user = await User.findById(decodedToken._id).select(
+      "-password -refreshToken"
+    );
+
+    if (!user) {
+      throw new APIError(400, "User not found");
+    }
+
+    req.user = user;
+    next();
+  } catch (error) {
+    throw new APIError(401, error?.message || "unautorized token", error);
+  }
+});
+
+export { verifyJWT };
